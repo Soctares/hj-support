@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HJ Support — Генератор ответов</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💪</text></svg>">
+<style>body{margin:0;background:#0a0a0f;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+
+
+/* ════════════════════════════════════════════
+   TEMPLATE DATABASE — 9671 real tickets
+   ════════════════════════════════════════════ */
+const T = {
+  ticket_missing: { label: "Нет билетов / не начислились", keywords: ["нет билетов", "не начислились билеты", "билеты не пришли", "не хватает билет", "пропали билеты", "исчезли билеты", "обнулились билеты", "0 билетов"], responses: [
+    "Здравствуйте, {name}!\n\nДобавили вам билеты, проверьте пожалуйста в приложении. Если что-то ещё понадобится — пишите, поможем!",
+    "Здравствуйте, {name}!\n\nРазобрались с вашим вопросом — билеты начислены! Можете записываться на тренировки. Хороших тренировок! 💪",
+    "Здравствуйте, {name}!\n\nПроверили ваш аккаунт, билеты на месте — начислили. Дайте знать если понадобится что-то ещё!",
+    "Здравствуйте, {name}!\n\nВсё исправили, билеты начислены. Приносим извинения за неудобства. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nГотово — билеты добавлены в ваш аккаунт! Если возникнут ещё вопросы, обращайтесь, всегда поможем.",
+  ]},
+  ticket_deducted: { label: "Списались лишние билеты", keywords: ["списал", "списались билеты", "списали билет", "вычли билет", "забрали билет", "лишний билет списал", "списалось больше"], responses: [
+    "Здравствуйте, {name}!\n\nПроверили информацию — вернули вам билет. Всё должно быть в порядке. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nРазобрались, лишнее списание отменено, билет возвращён. Дайте знать если что-то ещё понадобится!",
+    "Здравствуйте, {name}!\n\nИсправили баланс билетов, всё на месте. Приносим извинения за неудобства. Если что — пишите!",
+    "Здравствуйте, {name}!\n\nВернули билет на ваш аккаунт. Приносим извинения за путаницу. Удачных тренировок! 💪",
+  ]},
+  ticket_cancel_late: { label: "Отмена < 8 часов — без возврата", keywords: ["отменил тренировку", "отмена тренировки", "билет за отмену", "не вернули билет за отмену", "отменил занятие", "поздно отменил"], responses: [
+    "Здравствуйте, {name}!\n\nК сожалению, при отмене тренировки менее чем за 8 часов до начала билет не возвращается — это правило действует для всех атлетов. Рекомендуем отменять записи заранее, чтобы избежать списания. Если будут вопросы — пишите!",
+    "Здравствуйте, {name}!\n\nПонимаем ситуацию, но по правилам клуба отмена менее чем за 8 часов не предусматривает возврат билета. В следующий раз постарайтесь отменить запись заблаговременно. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nБилет не был возвращён, так как отмена произошла менее чем за 8 часов до начала тренировки. К сожалению, мы не можем сделать исключение из этого правила. Если что-то ещё — обращайтесь!",
+  ]},
+  ticket_reshape: { label: "Нет Reshape-билетов", keywords: ["reshape", "решейп", "не могу записаться на reshape", "нет билетов на решейп", "решейп билет"], responses: [
+    "Здравствуйте, {name}!\n\nДля тренировок Reshape используются отдельные Reshape-билеты — обычные билеты для этой записи не подходят. Проверьте, есть ли у вас Reshape-билеты в разделе «История билетов». Дайте знать если нужна помощь!",
+    "Здравствуйте, {name}!\n\nЗапись на Reshape возможна только при наличии специальных Reshape-билетов. Обычные билеты для этих тренировок не действуют. Если будут вопросы — пишите, поможем разобраться!",
+    "Здравствуйте, {name}!\n\nReshape-тренировки требуют отдельных Reshape-билетов, которые начисляются по программе. Если вы уже использовали все доступные — запись временно недоступна. Хороших тренировок! 💪",
+  ]},
+  ticket_cant_signup: { label: "Не могу записаться", keywords: ["не могу записаться", "не получается записаться", "запишите меня", "запишите пожалуйста", "не дает записаться", "нет записи"], responses: [
+    "Здравствуйте, {name}!\n\nИсправили — теперь запись доступна. Приносим извинения за неудобства. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nОткрыли для вас запись, всё должно работать. Дайте знать если проблема повторится!",
+    "Здравствуйте, {name}!\n\nРазобрались с записью — можете записываться. Если что-то ещё — пишите, поможем!",
+    "Здравствуйте, {name}!\n\nГотово, запись исправлена! Приносим извинения за доставленные неудобства. Хороших тренировок! 💪",
+  ]},
+  ticket_assessment: { label: "Нет билета на Assessment", keywords: ["ассесмент", "ассессмент", "assessment", "assesment", "билет на ассесмент"], responses: [
+    "Здравствуйте, {name}!\n\nДобавили вам билет на Assessment. Можете записываться! Дайте знать если понадобится что-то ещё.",
+    "Здравствуйте, {name}!\n\nБилет на Assessment начислен, проверьте в приложении. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nГотово — билет на Assessment добавлен. Если возникнут вопросы, обращайтесь!",
+  ]},
+  ticket_heros_week: { label: "Hero's Week", keywords: ["hero's week", "heroes week", "heros week", "приглашение друга", "гостевой билет", "пробные билеты", "гостевые"], responses: [
+    "Здравствуйте, {name}!\n\nПроверили Hero's Week — начислили билеты. Дайте знать если понадобится что-то ещё!",
+    "Здравствуйте, {name}!\n\nРазобрались, билеты по Hero's Week добавлены. Приносим извинения за задержку. Хороших тренировок!",
+  ]},
+  ticket_other_club: { label: "Билеты в другом клубе", keywords: ["другой клуб", "другой филиал", "не мой клуб"], responses: [
+    "Здравствуйте, {name}!\n\nБилеты можно использовать только в своём клубе. К сожалению, запись в другой филиал по этим билетам недоступна. Если будут вопросы — обращайтесь!",
+    "Здравствуйте, {name}!\n\nПо правилам клуба билеты привязаны к вашему клубу и действуют только в нём. Дайте знать если нужна помощь с чем-то ещё!",
+  ]},
+  training_not_counted: { label: "Тренировка не засчиталась", keywords: ["не засчиталась тренировка", "тренировка не засчитал", "не засчитали тренировку", "пропущена тренировка", "я был на тренировке", "написано пропущено", "тренировка пропущена"], responses: [
+    "Здравствуйте, {name}!\n\nЗасчитали вашу тренировку, приносим извинения за неудобства. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nВсё исправили — тренировка засчитана. Извиняемся за сбой. Хороших тренировок! 💪",
+    "Здравствуйте, {name}!\n\nТренировка засчитана! Приносим извинения. Дайте знать если что-то ещё понадобится.",
+    "Здравствуйте, {name}!\n\nГотово, засчитали. Извиняемся за технический сбой. Если что — пишите, всегда поможем!",
+    "Здравствуйте, {name}!\n\nПроверили и засчитали тренировку. Извиняемся за путаницу! Удачных следующих тренировок!",
+  ]},
+  training_calories: { label: "Калории не засчитались", keywords: ["калории", "калори", "ккал", "неправильные калории", "мало калорий", "калории не засчитались", "сжигание калорий"], responses: [
+    "Здравствуйте, {name}!\n\nМы в курсе этой ситуации — команда уже работает над корректным подсчётом калорий. Приносим извинения за неудобства!",
+    "Здравствуйте, {name}!\n\nСпасибо что сообщили! Знаем об этой проблеме, команда уже занимается. Дайте знать если понадобится что-то ещё!",
+    "Здравствуйте, {name}!\n\nВидим расхождение. На данный момент у нас нет возможности вручную корректировать калории, но команда в курсе и работает над исправлением. Приносим извинения!",
+  ]},
+  training_correct_request: { label: "Просит скорректировать калории/тоннаж", keywords: ["скорректировать калории", "скорректируйте", "добавьте калории", "исправьте калории", "засчитайте калории", "скорректировать тоннаж", "добавить тоннаж"], responses: [
+    "Здравствуйте, {name}!\n\nК сожалению, у нас нет возможности вручную корректировать данные по калориям и тоннажу. Приносим извинения. Если возникнут другие вопросы — обращайтесь!",
+    "Здравствуйте, {name}!\n\nПонимаем ваше разочарование. Мы не имеем возможности корректировать калории и тоннаж вручную — данные формируются автоматически. Дайте знать если нужна помощь с чем-то другим!",
+    "Здравствуйте, {name}!\n\nМы не можем вручную изменять калории и тоннаж — они рассчитываются автоматически. Приносим извинения! Если будут другие вопросы — пишите.",
+  ]},
+  training_dumbbells: { label: "Не засчитались гантели", keywords: ["гантели", "гантелей", "не засчитались гантели", "мало гантелей", "гантелек", "гантельки"], responses: [
+    "Здравствуйте, {name}!\n\nНачислили гантели, приносим извинения за неудобства. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nИсправили — гантели добавлены. Извиняемся за сбой. Дайте знать если что-то ещё понадобится!",
+    "Здравствуйте, {name}!\n\nГотово, гантели засчитаны! Приносим извинения. Удачных тренировок! 💪",
+  ]},
+  training_heart_rate: { label: "Проблемы с пульсометром", keywords: ["пульсометр", "пульс не", "датчик", "пульсовые зоны", "браслет не"], responses: [
+    "Здравствуйте, {name}!\n\nЗасчитали тренировку. Если пульсометр работает некорректно — можете заменить его на ресепшене клуба. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nИсправили, тренировка засчитана. Для замены пульсометра обратитесь на ресепшен. Хороших тренировок!",
+  ]},
+  training_assessment_data: { label: "Данные Assessment не пришли", keywords: ["данные ассесмент", "assessment не пришли", "результаты ассесмент", "ассесмент не засчитал", "ассесмент не обновил", "состав тела не"], responses: [
+    "Здравствуйте, {name}!\n\nДанные по Assessment обрабатываются в течение 36 часов. Пожалуйста, подождите — результаты скоро появятся. Дайте знать если после этого времени данные не отобразятся!",
+    "Здравствуйте, {name}!\n\nРезультаты Assessment приходят в течение 36 часов. Assessment Center сейчас в бета-режиме, возможны задержки. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nAssessment Center в бета-версии, данные обрабатываются до 36 часов. Если после этого срока не появились — напишите, разберёмся!",
+  ]},
+  training_tonnage: { label: "Неправильный тоннаж", keywords: ["тоннаж", "вес неправильн", "веса не засчитались", "тоннаж неправильн"], responses: [
+    "Здравствуйте, {name}!\n\nМы в курсе проблемы с тоннажем, команда работает. Вручную скорректировать данные, к сожалению, не можем. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nЗнаем об этой ситуации, команда занимается. Ручная корректировка тоннажа недоступна. Дайте знать если возникнут другие вопросы!",
+  ]},
+  program_early_finish: { label: "Досрочное завершение марафона", keywords: ["досрочно завершить", "досрочное завершение", "завершить раньше", "закончить программу", "досрочно закончить", "досрочно закрыть"], responses: [
+    "Здравствуйте, {name}!\n\nМарафон можно завершить досрочно только за 3 дня до окончания его даты. До этого момента кнопка будет недоступна. Дайте знать если будут другие вопросы!",
+    "Здравствуйте, {name}!\n\nПо правилам, досрочное завершение доступно за 3 дня до даты окончания марафона. Рекомендуем дождаться — кнопка появится в приложении. Если что — пишите!",
+    "Здравствуйте, {name}!\n\nДосрочно завершить марафон можно не ранее чем за 3 дня до его окончания. Подождите немного — и кнопка станет активной. Хороших тренировок!",
+  ]},
+  program_progress: { label: "Прогресс не отображается", keywords: ["прогресс не", "программа не отображается", "не видно прогресс", "прогресс пропал"], responses: [
+    "Здравствуйте, {name}!\n\nОбновили данные программы, проверьте в приложении. Если что-то не так — пишите, поможем!",
+    "Здравствуйте, {name}!\n\nИсправили отображение прогресса. Приносим извинения. Дайте знать если понадобится что-то ещё!",
+    "Здравствуйте, {name}!\n\nПрогресс скорректирован, всё должно отображаться верно. Удачных тренировок! 💪",
+  ]},
+  program_cant_signup: { label: "Не могу записаться на программу", keywords: ["не могу записаться на программу", "программа не открылась", "следующий уровень", "кнопка не активна"], responses: [
+    "Здравствуйте, {name}!\n\nИсправили — запись на программу доступна. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nОткрыли доступ к программе, можете записываться. Дайте знать если что-то ещё понадобится!",
+    "Здравствуйте, {name}!\n\nГотово, запись на программу работает. Приносим извинения за неудобства. Удачных тренировок! 💪",
+  ]},
+  program_reward: { label: "Не начислилась награда", keywords: ["награда не", "не начислилась награда", "медаль не", "бронза", "серебро", "золото", "платина"], responses: [
+    "Здравствуйте, {name}!\n\nНачислили награду, можете завершать программу. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nГотово — награда начислена! Поздравляем! Дайте знать если нужна помощь!",
+    "Здравствуйте, {name}!\n\nНаграда на месте. Поздравляем с прохождением! 💪",
+  ]},
+  clan_task: { label: "Задание клана не засчиталось", keywords: ["задание клана", "клановое задание", "не засчиталось задание", "задание не засчитал", "засчитайте задание", "мост между кланами"], responses: [
+    "Здравствуйте, {name}!\n\nЗасчитали задание, приносим извинения за сбой. Дайте знать если нужно что-то ещё!",
+    "Здравствуйте, {name}!\n\nГотово — прогресс по заданию засчитан. Извиняемся за неудобства. Удачи в клановых битвах! 💪",
+    "Здравствуйте, {name}!\n\nВсё исправили, задание засчитано! Приносим извинения. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nЗасчитали прогресс по клановому заданию. Извиняемся за задержку! Если что — пишите.",
+  ]},
+  clan_points: { label: "Очки / рейтинг клана", keywords: ["очки клана", "рейтинг клана", "подсчет очков", "калькуляция очков", "неправильные очки"], responses: [
+    "Здравствуйте, {name}!\n\nСкорректировали подсчёт. Дайте знать если расхождение сохраняется!",
+    "Здравствуйте, {name}!\n\nИсправили очки клана. Приносим извинения за некорректное отображение. Если что — пишите!",
+  ]},
+  clan_discipline: { label: "Дисциплина клана", keywords: ["дисциплина", "железная дисциплина", "идеальная дисциплина"], responses: [
+    "Здравствуйте, {name}!\n\nЗасчитали дисциплину. Дайте знать если понадобится что-то ещё!",
+    "Здравствуйте, {name}!\n\nИсправили данные по дисциплине. Хороших тренировок!",
+  ]},
+  app_bug: { label: "Баг / ошибка / краш", keywords: ["баг", "ошибка в приложении", "крашится", "вылетает", "зависает", "не загружается", "не работает приложение", "глючит", "слетает"], responses: [
+    "Здравствуйте, {name}!\n\nСпасибо что сообщили! Мы в курсе, команда работает над исправлением. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nЗнаем об этой проблеме — команда уже занимается. Приносим извинения. Дайте знать если нужна помощь!",
+    "Здравствуйте, {name}!\n\nПередали команде, работают над исправлением. Попробуйте обновить приложение. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nМы в курсе и уже работаем над устранением. Приносим искренние извинения!",
+  ]},
+  app_display: { label: "Проблемы с отображением", keywords: ["не отображается", "не показывает", "не видно", "пропало", "исчезло", "некорректное отображение", "не прогружается"], responses: [
+    "Здравствуйте, {name}!\n\nМы в курсе о проблеме с отображением, команда решит её в ближайшее время. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nСпасибо за обратную связь! Разработчики уже работают над исправлением. Дайте знать если нужна помощь!",
+    "Здравствуйте, {name}!\n\nПередали команде — исправление в работе. Приносим извинения. Если что — пишите!",
+  ]},
+  app_community: { label: "Публикация / комьюнити", keywords: ["публикация", "пост", "комьюнити", "не могу опубликовать", "фото не загруж"], responses: [
+    "Здравствуйте, {name}!\n\nМы в курсе о проблеме с публикациями, команда работает. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nСпасибо что сообщили! Скоро всё заработает. Приносим извинения за неудобства!",
+  ]},
+  app_points: { label: "Списались очки", keywords: ["очки списались", "списали очки", "очки за неактивность", "очки пропали"], responses: [
+    "Здравствуйте, {name}!\n\nСписание очков происходит автоматически при неактивности — даже при заморозке. К сожалению, вернуть их не представляется возможным. Если возникнут вопросы — пишите!",
+    "Здравствуйте, {name}!\n\nОчки списываются за неактивность, даже при заморозке абонемента. Вернуть их, к сожалению, не получится. Дайте знать если нужна помощь!",
+  ]},
+  sub_freeze: { label: "Заморозка абонемента", keywords: ["заморозить", "заморозка", "замораживаю", "хочу заморозить"], responses: [
+    "Здравствуйте, {name}!\n\nОформили заморозку. Дайте знать когда будете готовы вернуться!",
+    "Здравствуйте, {name}!\n\nЗаморозка активирована. Когда будете готовы — напишите, разморозим!",
+    "Здравствуйте, {name}!\n\nГотово, абонемент заморожен. Если нужно продлить или снять — обращайтесь!",
+  ]},
+  sub_freeze_long: { label: "Заморозка > 30 дней", keywords: ["заморозить на 2 месяца", "долгая заморозка", "3 месяца заморозк", "надолго заморозить", "длительная заморозка"], responses: [
+    "Здравствуйте, {name}!\n\nДля заморозки на срок более 30 дней необходимо обратиться в отдел продаж вашего клуба. Дайте знать если нужна другая помощь!",
+    "Здравствуйте, {name}!\n\nЗаморозка более 30 дней оформляется через отдел продаж. Обратитесь к менеджерам клуба. Всего хорошего!",
+    "Здравствуйте, {name}!\n\nМы можем оформить заморозку максимум на 30 дней. Для более длительного срока — свяжитесь с отделом продаж. Если что — пишите!",
+  ]},
+  sub_wrong_club: { label: "Неправильный клуб", keywords: ["неправильный клуб", "другой клуб стоит", "поменять клуб", "изменить клуб"], responses: [
+    "Здравствуйте, {name}!\n\nИсправили привязку к клубу. Приносим извинения. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nГотово — клуб изменён. Дайте знать если что-то ещё понадобится!",
+  ]},
+  sub_extend: { label: "Продление абонемента", keywords: ["продлить абонемент", "абонемент закончился", "абонемент исчез", "добавить месяц", "+1 месяц"], responses: [
+    "Здравствуйте, {name}!\n\nПродлили абонемент. Дайте знать если понадобится что-то ещё!",
+    "Здравствуйте, {name}!\n\nГотово — абонемент продлён. Приносим извинения за неудобства. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nИсправили, абонемент активен. Если возникнут вопросы — обращайтесь!",
+  ]},
+  steps_not_counted: { label: "Шаги не засчитываются", keywords: ["шаги не", "не засчитываются шаги", "не считает шаги", "шагов нет", "шаги по нулям"], responses: [
+    "Здравствуйте, {name}!\n\nСинхронизация шагов на Android может сбоить из-за сторонних приложений. Рекомендуем нативный подсчёт (встроенный датчик). Для iOS — дайте HJ доступ к Apple Health. Дайте знать если нужна помощь!",
+    "Здравствуйте, {name}!\n\nСинхронизация шагов иногда работает некорректно. Проверьте разрешения, используйте нативный подсчёт. Если не поможет — напишите, передадим на проверку!",
+    "Здравствуйте, {name}!\n\nНа Android причина — часто сторонние шагомеры. Попробуйте встроенный датчик. На iOS — доступ к Apple Health. Если не поможет — пишите!",
+  ]},
+  steps_missing: { label: "Пропали данные по шагам", keywords: ["шаги пропали", "шаги не отображаются", "шаги исчезли", "данные по шагам"], responses: [
+    "Здравствуйте, {name}!\n\nПередали запрос на проверку. Постараемся восстановить данные. Дайте знать если срочно!",
+    "Здравствуйте, {name}!\n\nРазбираемся с данными по шагам. Обновим вас как только будет результат!",
+  ]},
+  steps_dumbbells: { label: "Гантели за шаги", keywords: ["гантели за шаги", "не начислили гантели за шаги"], responses: [
+    "Здравствуйте, {name}!\n\nНачислили гантели за шаги. Приносим извинения за задержку! Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nГотово — гантели за шаги добавлены. Дайте знать если нужно что-то ещё!",
+  ]},
+  infra_dirty: { label: "Грязно / уборка", keywords: ["грязно", "грязь", "уборка", "не убрали", "волосы", "пол грязный"], responses: [
+    "Здравствуйте, {name}!\n\nСпасибо за обратную связь! Передали в клуб для уборки. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nБлагодарим! Информация передана в клуб. Дайте знать если заметите ещё что-то!",
+  ]},
+  infra_climate: { label: "Температура / вентиляция", keywords: ["жарко", "душно", "кондиционер", "вентиляция", "температура"], responses: [
+    "Здравствуйте, {name}!\n\nСпасибо! Передали в клуб для проверки вентиляции. Исправят в ближайшее время!",
+    "Здравствуйте, {name}!\n\nПонимаем, некомфортно. Передали обращение — проверят температуру. Приносим извинения!",
+  ]},
+  infra_equipment: { label: "Проблемы с оборудованием", keywords: ["тренажер", "оборудование", "сломан", "не работает тренажер"], responses: [
+    "Здравствуйте, {name}!\n\nПередали в клуб. Можете также обратиться на ресепшен для быстрого решения. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nИнформация передана. Рекомендуем обратиться на ресепшен — помогут на месте!",
+  ]},
+  other_fix: { label: "Общий — исправили", keywords: [], responses: [
+    "Здравствуйте, {name}!\n\nИсправили, приносим извинения за неудобства. Удачных тренировок!",
+    "Здравствуйте, {name}!\n\nВсё исправлено! Дайте знать если нужно что-то ещё. Хороших тренировок! 💪",
+    "Здравствуйте, {name}!\n\nГотово! Приносим извинения. Если что — пишите, всегда поможем!",
+    "Здравствуйте, {name}!\n\nВыполнили запрос. Желаем продуктивных тренировок!",
+  ]},
+  other_forwarded: { label: "Общий — передали команде", keywords: [], responses: [
+    "Здравствуйте, {name}!\n\nПередали информацию команде, уже работаем над решением. Дайте знать если нужно что-то ещё!",
+    "Здравствуйте, {name}!\n\nСпасибо за обращение! Передали команде, они уже занимаются. Приносим извинения!",
+    "Здравствуйте, {name}!\n\nВзяли в работу, команда разбирается. Обновим вас как будет результат!",
+  ]},
+  other_compensation: { label: "С компенсацией", keywords: [], responses: [
+    "Здравствуйте, {name}!\n\nПриносим искренние извинения! Исправили проблему и добавили компенсационный билет. Хороших тренировок!",
+    "Здравствуйте, {name}!\n\nИзвиняемся! Всё исправлено, плюс добавили билет в качестве компенсации. Дайте знать если что-то ещё!",
+    "Здравствуйте, {name}!\n\nПонимаем ваше разочарование. Проблема решена, начислили дополнительный билет. Удачных тренировок! 💪",
+  ]},
+};
+
+const GROUPS = [
+  { id: "tickets", label: "🎫 Билеты", keys: ["ticket_missing","ticket_deducted","ticket_cancel_late","ticket_reshape","ticket_cant_signup","ticket_assessment","ticket_heros_week","ticket_other_club"] },
+  { id: "training", label: "🏋️ Тренировки", keys: ["training_not_counted","training_calories","training_correct_request","training_dumbbells","training_heart_rate","training_assessment_data","training_tonnage"] },
+  { id: "program", label: "📋 Программы", keys: ["program_early_finish","program_progress","program_cant_signup","program_reward"] },
+  { id: "clan", label: "⚔️ Кланы", keys: ["clan_task","clan_points","clan_discipline"] },
+  { id: "app", label: "📱 Приложение", keys: ["app_bug","app_display","app_community","app_points"] },
+  { id: "sub", label: "💳 Абонемент", keys: ["sub_freeze","sub_freeze_long","sub_wrong_club","sub_extend"] },
+  { id: "steps", label: "👟 Шаги", keys: ["steps_not_counted","steps_missing","steps_dumbbells"] },
+  { id: "infra", label: "🏢 Инфраструктура", keys: ["infra_dirty","infra_climate","infra_equipment"] },
+  { id: "other", label: "💬 Общие", keys: ["other_fix","other_forwarded","other_compensation"] },
+];
+
+const AI_SYS = `Ты — специалист техподдержки фитнес-клуба Heroes Journey (HJ). Сгенерируй 3 варианта ответа.
+
+РЕГЛАМЕНТЫ: 1) Отмена <8ч — билет не возвращается 2) Досрочное завершение марафона — только за 3 дня до конца 3) Не засчиталась тренировка — засчитываем + извинения 4) Reshape — отдельные билеты 5) Заморозка >30 дней — отдел продаж 6) Баг/отображение — в курсе, команда решит 7) Калории/веса не засчитались — в курсе, команда решит 8) Корректировать калории/тоннаж вручную — не можем 9) Assessment данные — 36 часов / бета-версия
+
+ПРАВИЛА: "Здравствуйте, [имя]!" на "вы", живой язык, эмпатия, НЕ шаблонно, max 1-2 эмодзи, учитывай регламенты.
+JSON: [{"tone":"...","text":"..."},{"tone":"...","text":"..."},{"tone":"...","text":"..."}]
+1й краткий, 2й тёплый, 3й с извинениями/компенсацией. ТОЛЬКО JSON.`;
+
+function findMatches(text) {
+  const l = text.toLowerCase(); const sc = [];
+  for (const [k, t] of Object.entries(T)) { let s = 0; for (const kw of t.keywords) { if (l.includes(kw.toLowerCase())) s += kw.length; } if (s > 0) sc.push({ k, s }); }
+  sc.sort((a, b) => b.s - a.s); return sc.slice(0, 5).map(s => s.k);
+}
+function getRand(key, name) {
+  const t = T[key]; if (!t) return ""; const i = Math.floor(Math.random() * t.responses.length);
+  return t.responses[i].replace(/\{name\}/g, name.trim()||"").replace(/,\s*!/g, "!").replace(/\s+!/g, "!");
+}
+
+function CopyBtn({ text }) {
+  const [c, setC] = useState(false);
+  return <button onClick={async()=>{try{await navigator.clipboard.writeText(text)}catch{const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();document.execCommand("copy");document.body.removeChild(t)}setC(true);setTimeout(()=>setC(false),2000)}} style={S.copyBtn}>{c?"✓ Скопировано":"Копировать"}</button>;
+}
+function Dots({color="#eab308"}) { return <div style={{display:"flex",gap:4,padding:"8px 0"}}>{[0,1,2].map(i=><div key={i} style={{width:8,height:8,borderRadius:"50%",background:color,animation:`pulse 1.2s ease-in-out ${i*.2}s infinite`}}/>)}</div>; }
+
+window.App = function App() {
+  const [tab, setTab] = useState("generator");
+  const [input, setInput] = useState(""); const [name, setName] = useState(""); const [note, setNote] = useState("");
+  const [gen, setGen] = useState([]); const [mk, setMk] = useState(null); const [rc, setRc] = useState(0); const [bg, setBg] = useState(null);
+  const [apiKey, setApiKey] = useState(""); const [akIn, setAkIn] = useState(""); const [akSaved, setAkSaved] = useState(false);
+  const [aiLoad, setAiLoad] = useState(false); const [aiRes, setAiRes] = useState(null); const [aiErr, setAiErr] = useState(null); const [lm, setLm] = useState(0);
+  const lms = ["Анализируем обращение...","Подбираем тон...","Хьюманизируем...","Почти готово..."];
+
+  useEffect(()=>{(async()=>{try{const r=(() => { try { return { value: localStorage.getItem("hj-api-key") }; } catch(e) { return null; } })();if(r?.value){setApiKey(r.value);setAkIn(r.value);setAkSaved(true)}}catch{}})();},[]);
+  useEffect(()=>{if(!aiLoad)return;const iv=setInterval(()=>setLm(p=>(p+1)%lms.length),1800);return()=>clearInterval(iv);},[aiLoad]);
+
+  const saveKey=async()=>{const t=akIn.trim();if(!t)return;setApiKey(t);setAkSaved(true);try{localStorage.setItem("hj-api-key",t)}catch{}};
+  const clearKey=async()=>{setApiKey("");setAkIn("");setAkSaved(false);try{localStorage.removeItem("hj-api-key")}catch{}};
+
+  const doMatch=()=>{const f=findMatches(`${input} ${note}`);if(f.length>0)setGen(f.map(k=>({key:k,text:getRand(k,name)})));else setGen([]);setMk(null);setAiRes(null);setAiErr(null);};
+
+  const doAI=async()=>{
+    if(!input.trim()||!apiKey)return;setAiLoad(true);setAiErr(null);setAiRes(null);setLm(0);
+    const ni=name.trim()?`Имя: ${name.trim()}.`:"Имя неизвестно.";
+    try{
+      const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1500,system:AI_SYS,messages:[{role:"user",content:`${ni}${note.trim()?`\nКомментарий: ${note.trim()}`:"" }\n\nОбращение:\n${input.trim()}`}]})});
+      if(!r.ok){setAiErr(r.status===401?"Неверный API-ключ":`Ошибка (${r.status})`);setAiLoad(false);return;}
+      const d=await r.json();const txt=d.content?.map(b=>b.text||"").join("")||"";
+      const p=JSON.parse(txt.replace(/```json|```/g,"").trim());
+      if(Array.isArray(p)&&p.length>0)setAiRes(p);else setAiErr("Пустой ответ");
+    }catch{setAiErr("Ошибка соединения");}setAiLoad(false);
+  };
+
+  const selManual=(k)=>{setMk(k);setGen([{key:k,text:getRand(k,name)}]);setAiRes(null);};
+  const refreshOne=(i)=>setGen(p=>{const c=[...p];c[i]={...c[i],text:getRand(c[i].key,name)};return c;});
+  const refreshAll=()=>{if(mk)setGen([{key:mk,text:getRand(mk,name)}]);else{const f=findMatches(`${input} ${note}`);setGen(f.map(k=>({key:k,text:getRand(k,name)})));}setRc(c=>c+1);};
+
+  const totalV=Object.values(T).reduce((a,t)=>a+t.responses.length,0);
+
+  return <div style={S.root}>
+    <style>{`@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');*{box-sizing:border-box;margin:0;padding:0}::selection{background:#7c3aed;color:#fff}textarea::placeholder,input::placeholder{color:#4b5563}::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#374151;border-radius:3px}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}@keyframes pulse{0%,80%,100%{opacity:.3;transform:scale(.8)}40%{opacity:1;transform:scale(1.2)}}select option{background:#111119;color:#e5e7eb}`}</style>
+
+    <div style={S.header}><div style={S.hInner}>
+      <div style={S.logoRow}><div style={S.logoIcon}>HJ</div><div><div style={S.title}>Heroes Journey</div><div style={S.sub}>Шаблоны ответов техподдержки</div></div></div>
+      <div style={S.tabs}>{[["generator","⚡","Генератор"],["browse","📖","Шаблоны"],["settings","⚙️","Настройки"]].map(([id,ic,lb])=>
+        <button key={id} onClick={()=>setTab(id)} style={{...S.tab,...(tab===id?S.tabAct:{})}}><span>{ic}</span><span>{lb}</span>
+          {id==="browse"&&<span style={S.badge}>{Object.keys(T).length}</span>}
+          {id==="settings"&&!apiKey&&<span style={{...S.badge,background:"#eab308"}}>AI</span>}
+        </button>)}</div>
+    </div></div>
+
+    <div style={S.content}>
+      {tab==="generator"&&<>
+        <div style={S.iSec}>
+          <div style={S.iHead}><label style={S.label}>Обращение клиента</label><span style={S.hint}>{totalV} вариантов</span></div>
+          <input type="text" placeholder="Имя клиента (необязательно)" value={name} onChange={e=>setName(e.target.value)} style={S.nInput}/>
+          <textarea placeholder="Вставьте текст обращения клиента..." value={input} onChange={e=>setInput(e.target.value)} style={S.ta} rows={4}/>
+          <div style={S.opSec}><label style={S.opLabel}>💡 Ваш комментарий <span style={{fontWeight:400,color:"#4b5563"}}>— необязательно</span></label>
+            <textarea placeholder="Опишите ситуацию или что примерно ответить..." value={note} onChange={e=>setNote(e.target.value)} style={{...S.ta,minHeight:60,fontSize:14,background:"#0d0d14",borderColor:"#1a1a2a"}} rows={2}/></div>
+          <div style={S.btnRow}>
+            <button onClick={doMatch} disabled={!input.trim()} style={{...S.genBtn,...(!input.trim()?S.btnOff:{}),flex:1}}>⚡ Подобрать шаблоны</button>
+            <button onClick={doAI} disabled={!input.trim()||!apiKey||aiLoad} style={{...S.aiBtn,...(!input.trim()||!apiKey||aiLoad?S.btnOff:{}),flex:1}}>
+              {aiLoad?<span style={{display:"flex",alignItems:"center",gap:8}}><Dots/>{lms[lm]}</span>:!apiKey?"✨ AI — нужен ключ":"✨ Сгенерировать с AI"}</button>
+          </div>
+        </div>
+
+        {aiErr&&<div style={S.err}><span>⚠️</span> {aiErr}</div>}
+
+        {aiRes&&<div style={S.results}><div style={S.rHead}>✨ AI-ответы</div>
+          {aiRes.map((r,i)=><div key={i} style={{...S.card,animation:`fadeUp .35s ease ${i*.1}s both`,borderColor:"rgba(234,179,8,.2)"}}>
+            <div style={S.cTop}><span style={{...S.vBadge,background:"rgba(234,179,8,.12)",color:"#fbbf24"}}>{i===0?"⚡ Кратко":i===1?"💬 Развёрнуто":"🤝 С компенсацией"}</span><span style={S.tone}>{r.tone}</span></div>
+            <div style={S.cText}>{r.text}</div><div style={S.cAct}><CopyBtn text={r.text}/></div>
+          </div>)}<button onClick={doAI} disabled={aiLoad} style={S.reBtn}>↻ Перегенерировать AI</button></div>}
+
+        {gen.length>0&&<div style={S.results}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><div style={S.rHead}>{mk?"Выбранный шаблон":`Подобрано: ${gen.length}`}</div><button onClick={refreshAll} style={S.reBtn}>↻ Другие варианты</button></div>
+          {gen.map((g,i)=><div key={`${g.key}-${i}-${rc}`} style={{...S.card,animation:`fadeUp .35s ease ${i*.08}s both`}}>
+            <div style={S.cTop}><span style={S.vBadge}>{T[g.key]?.label}</span><button onClick={()=>refreshOne(i)} style={S.rfBtn}>↻</button></div>
+            <div style={S.cText}>{g.text}</div><div style={S.cAct}><CopyBtn text={g.text}/></div>
+          </div>)}
+          {!mk&&<div style={S.manSec}><div style={{fontSize:13,color:"#6b7280",marginBottom:8}}>Не то? Выберите вручную:</div>
+            <div style={S.chips}>{GROUPS.map(g=>g.keys.map(k=><button key={k} onClick={()=>selManual(k)} style={S.chip}>{T[k]?.label}</button>))}</div></div>}
+          {mk&&<button onClick={()=>{setMk(null);doMatch()}} style={{...S.reBtn,alignSelf:"center",marginTop:8}}>← К автоподбору</button>}
+        </div>}
+
+        {input.trim()&&gen.length===0&&!aiRes&&!aiLoad&&<div style={S.noM}><div style={{fontSize:15,marginBottom:8}}>Выберите тип ответа:</div>
+          <div style={{display:"flex",flexDirection:"column",gap:12}}>{GROUPS.map(g=><div key={g.id}><div style={{fontSize:12,color:"#6b7280",marginBottom:6}}>{g.label}</div><div style={S.chips}>{g.keys.map(k=><button key={k} onClick={()=>selManual(k)} style={S.chip}>{T[k]?.label}</button>)}</div></div>)}</div>
+        </div>}
+      </>}
+
+      {tab==="browse"&&<div><div style={S.secT}>Все шаблоны</div><div style={S.secD}>{Object.keys(T).length} сценариев · {totalV} вариантов</div>
+        <div style={S.chips}>{GROUPS.map(g=><button key={g.id} onClick={()=>setBg(bg===g.id?null:g.id)} style={{...S.chip,...(bg===g.id?S.chipAct:{})}}>{g.label} ({g.keys.length})</button>)}</div>
+        {GROUPS.filter(g=>!bg||g.id===bg).map(gr=><div key={gr.id} style={{marginTop:20}}><div style={{fontSize:16,fontWeight:600,color:"#d1d5db",marginBottom:12}}>{gr.label}</div>
+          {gr.keys.map(k=>{const t=T[k];return<div key={k} style={S.bCard}><div style={S.bTitle}>{t.label}</div><div style={{fontSize:11,color:"#4b5563",marginBottom:10}}>{t.responses.length} вариантов</div>
+            {t.responses.map((r,ri)=><div key={ri} style={S.bResp}><div style={S.bRText}>{r.replace(/\{name\}/g,"[Имя]")}</div><CopyBtn text={r.replace(/\{name\}/g,"")}/></div>)}</div>})}</div>)}</div>}
+
+      {tab==="settings"&&<div style={{display:"flex",flexDirection:"column",gap:18}}><div style={S.secT}>Настройки</div>
+        <div style={S.sCard}><div style={S.sTitle}>✨ API-ключ для AI-генерации</div>
+          <div style={{fontSize:13,color:"#6b7280",marginTop:6,lineHeight:1.5}}>Без ключа работают шаблоны (бесплатно). С ключом — AI генерирует уникальные ответы. Получите на <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" style={{color:"#eab308",textDecoration:"none"}}>console.anthropic.com</a></div>
+          {akSaved?<div style={S.akSaved}><div style={S.akMask}><span style={{color:"#10b981"}}>✓</span><span>sk-...{apiKey.slice(-8)}</span></div><button onClick={clearKey} style={S.clrBtn}>Удалить</button></div>
+          :<div style={{display:"flex",flexDirection:"column",gap:10,marginTop:14}}><input type="password" placeholder="sk-ant-..." value={akIn} onChange={e=>setAkIn(e.target.value)} style={S.nInput} onKeyDown={e=>{if(e.key==="Enter")saveKey()}}/>
+            <button onClick={saveKey} disabled={!akIn.trim()} style={{...S.aiBtn,...(!akIn.trim()?S.btnOff:{}),alignSelf:"flex-start",padding:"10px 20px"}}>Сохранить</button></div>}
+        </div>
+        <div style={S.sCard}><div style={S.sTitle}>ℹ️ Как пользоваться</div><div style={{fontSize:14,color:"#9ca3af",lineHeight:1.8,marginTop:8}}>
+          <b style={{color:"#c4b5fd"}}>⚡ Шаблоны (бесплатно)</b> — вставьте текст → «Подобрать шаблоны» → скопируйте. Мгновенно, без ключа.<br/><br/>
+          <b style={{color:"#fbbf24"}}>✨ AI ($5 на месяцы)</b> — введите API-ключ → «Сгенерировать с AI» → 3 уникальных ответа с учётом контекста.<br/><br/>
+          Поле «Комментарий» уточняет что ответить — работает для обоих режимов.</div></div>
+      </div>}
+    </div>
+  </div>;
+}
+
+const S={
+  root:{minHeight:"100vh",background:"#0a0a0f",fontFamily:"'IBM Plex Sans',sans-serif",color:"#e5e7eb"},
+  header:{borderBottom:"1px solid #1f1f2e",background:"linear-gradient(180deg,#111119 0%,#0d0d14 100%)",position:"sticky",top:0,zIndex:100},
+  hInner:{maxWidth:760,margin:"0 auto",padding:"16px 20px",display:"flex",flexDirection:"column",gap:14},
+  logoRow:{display:"flex",alignItems:"center",gap:14},
+  logoIcon:{width:42,height:42,borderRadius:10,background:"linear-gradient(135deg,#7c3aed,#a855f7)",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:700,fontSize:16,color:"#fff",letterSpacing:1,flexShrink:0},
+  title:{fontSize:18,fontWeight:700,color:"#f3f4f6",letterSpacing:"-.02em"},sub:{fontSize:13,color:"#6b7280",marginTop:1},
+  tabs:{display:"flex",gap:4},tab:{display:"flex",alignItems:"center",gap:6,padding:"8px 14px",borderRadius:8,border:"none",background:"transparent",color:"#6b7280",fontSize:13,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer",fontWeight:500},
+  tabAct:{background:"rgba(124,58,237,.12)",color:"#c4b5fd"},badge:{fontSize:10,fontWeight:700,background:"#7c3aed",color:"#fff",borderRadius:10,padding:"1px 6px",marginLeft:2},
+  content:{maxWidth:760,margin:"0 auto",padding:"24px 20px 60px"},
+  iSec:{display:"flex",flexDirection:"column",gap:12},iHead:{display:"flex",justifyContent:"space-between",alignItems:"baseline"},
+  label:{fontSize:14,fontWeight:600,color:"#d1d5db"},hint:{fontSize:12,color:"#4b5563",fontFamily:"'JetBrains Mono',monospace"},
+  nInput:{padding:"10px 14px",borderRadius:10,border:"1px solid #1f1f2e",background:"#111119",color:"#e5e7eb",fontSize:14,fontFamily:"'IBM Plex Sans',sans-serif",outline:"none",width:"100%"},
+  ta:{padding:"14px 16px",borderRadius:12,border:"1px solid #1f1f2e",background:"#111119",color:"#e5e7eb",fontSize:15,lineHeight:1.6,fontFamily:"'IBM Plex Sans',sans-serif",resize:"vertical",outline:"none",minHeight:100,width:"100%"},
+  opSec:{display:"flex",flexDirection:"column",gap:6},opLabel:{fontSize:13,fontWeight:600,color:"#9ca3af"},
+  btnRow:{display:"flex",gap:10,marginTop:4},
+  genBtn:{padding:"14px 20px",borderRadius:12,border:"none",background:"linear-gradient(135deg,#7c3aed,#6d28d9)",color:"#fff",fontSize:14,fontWeight:600,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer",minHeight:50,display:"flex",alignItems:"center",justifyContent:"center"},
+  aiBtn:{padding:"14px 20px",borderRadius:12,border:"none",background:"linear-gradient(135deg,#eab308,#ca8a04)",color:"#1a1a0a",fontSize:14,fontWeight:600,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer",minHeight:50,display:"flex",alignItems:"center",justifyContent:"center"},
+  btnOff:{opacity:.4,cursor:"not-allowed"},
+  err:{marginTop:16,padding:"12px 16px",borderRadius:10,background:"rgba(239,68,68,.1)",border:"1px solid rgba(239,68,68,.2)",color:"#fca5a5",fontSize:14,display:"flex",alignItems:"center",gap:8},
+  results:{marginTop:24,display:"flex",flexDirection:"column",gap:12},rHead:{fontSize:16,fontWeight:600,color:"#d1d5db"},
+  card:{padding:"18px 20px",borderRadius:14,border:"1px solid #1f1f2e",background:"#111119"},
+  cTop:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12},
+  vBadge:{fontSize:12,fontWeight:600,color:"#c4b5fd",background:"rgba(124,58,237,.12)",padding:"3px 10px",borderRadius:6},
+  tone:{fontSize:12,color:"#6b7280",fontStyle:"italic"},cText:{fontSize:14,lineHeight:1.7,color:"#d1d5db",whiteSpace:"pre-wrap"},
+  cAct:{display:"flex",justifyContent:"flex-end",marginTop:12,paddingTop:12,borderTop:"1px solid #1a1a28"},
+  copyBtn:{padding:"6px 14px",borderRadius:8,border:"1px solid #2d2d3f",background:"transparent",color:"#9ca3af",fontSize:12,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer"},
+  rfBtn:{padding:"4px 10px",borderRadius:6,border:"1px solid #2d2d3f",background:"transparent",color:"#6b7280",fontSize:16,cursor:"pointer",lineHeight:1},
+  reBtn:{padding:"8px 16px",borderRadius:8,border:"1px solid #2d2d3f",background:"transparent",color:"#9ca3af",fontSize:12,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer"},
+  chips:{display:"flex",flexWrap:"wrap",gap:6},
+  chip:{display:"inline-flex",alignItems:"center",gap:5,padding:"6px 12px",borderRadius:20,border:"1px solid #1f1f2e",background:"transparent",color:"#9ca3af",fontSize:12,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer",whiteSpace:"nowrap"},
+  chipAct:{background:"rgba(124,58,237,.15)",borderColor:"#7c3aed",color:"#c4b5fd"},
+  manSec:{marginTop:16,padding:"16px",borderRadius:12,border:"1px solid #1a1a28",background:"#0d0d14"},
+  noM:{marginTop:20,padding:"20px",borderRadius:14,border:"1px solid #1f1f2e",background:"#111119"},
+  secT:{fontSize:20,fontWeight:700,color:"#f3f4f6"},secD:{fontSize:14,color:"#6b7280",lineHeight:1.6,marginBottom:12},
+  bCard:{padding:"16px",borderRadius:12,border:"1px solid #1f1f2e",background:"#111119",marginBottom:10},bTitle:{fontSize:14,fontWeight:600,color:"#c4b5fd",marginBottom:4},
+  bResp:{padding:"10px 12px",borderRadius:8,background:"#0a0a0f",marginBottom:6,display:"flex",flexDirection:"column",gap:8},bRText:{fontSize:13,lineHeight:1.6,color:"#9ca3af",whiteSpace:"pre-wrap"},
+  sCard:{padding:"20px",borderRadius:14,border:"1px solid #1f1f2e",background:"#111119"},sTitle:{fontSize:15,fontWeight:600,color:"#e5e7eb"},
+  akSaved:{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:14,gap:12,flexWrap:"wrap"},
+  akMask:{display:"flex",alignItems:"center",gap:8,fontSize:14,color:"#9ca3af",fontFamily:"'JetBrains Mono',monospace"},
+  clrBtn:{padding:"6px 14px",borderRadius:8,border:"1px solid #dc2626",background:"transparent",color:"#f87171",fontSize:12,fontFamily:"'IBM Plex Sans',sans-serif",cursor:"pointer"},
+};
+
+// Replace window.storage with localStorage
+const originalApp = window.App || App;
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  React.createElement(originalApp)
+);
+</script>
+</body>
+</html>
